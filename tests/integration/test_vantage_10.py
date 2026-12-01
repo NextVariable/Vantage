@@ -229,6 +229,9 @@ def test_comparison_preserves_firsthand_counterevidence_without_guessing_equival
         EvidenceRecord("promo", "github", "post", "https://github.com/someone/directory/pull/5",
                        "2026-11-24", "2026-11-20", title="Add connector",
                        snippet="Connector supports Nimbus and Orchard."),
+        EvidenceRecord("prospect", "reddit", "post", "https://reddit.com/r/example/02",
+                       "2026-11-24", "2026-11-20", title="Switching for more usage?",
+                       snippet="I typically use Nimbus. If I switched to Orchard, would I get more usage?"),
     ]
     products, observations = collect_comparison(
         "Compare Nimbus and Orchard", {"research_objects": ["Nimbus", "Orchard"]}, records,
@@ -239,6 +242,7 @@ def test_comparison_preserves_firsthand_counterevidence_without_guessing_equival
     assert observations[0]["product"] == "Nimbus" and len(observations) == 1
     assert "Uncovered in the retained sample" in body
     assert "Connector supports" not in body
+    assert "would I get more usage" not in body
 
 
 def test_three_explicit_competitors_keep_origins_and_collapse_parser_fragments():

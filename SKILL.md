@@ -80,7 +80,10 @@ platform with a compatible public web route, prefer that domain even if a
 higher-priority suggestion took its slot. Replace a suggestion within the
 same host target budget. Use native search to choose the strongest dated
 originals. Send the useful first batch before the request deadline so
-synthesis and evidence verification still have time. Report the catalog ID in
+synthesis and evidence verification still have time. In a comparison, try for
+one usable original per named product before collecting more for any one product.
+For demand or opportunity questions, start with dated accounts that describe
+what a user actually did or experienced. Report the catalog ID in
 `searched_targets` only after trying it. Respect access, market, language, and dates. Undated excerpts
 can guide discovery; only a dated original item belongs in the ledger.
 

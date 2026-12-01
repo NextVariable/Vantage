@@ -12,6 +12,7 @@ _FIRSTHAND = re.compile(
     r"\b(?:i've|we've)\s+(?:used|tried|tested|installed|switched)\b|実際に使|使ってみ|我用|我试",
     re.I,
 )
+_HYPOTHETICAL = re.compile(r"\b(?:if|what if|suppose)\b|もし|仮に|如果|假如", re.I)
 # Product-to-publisher relationships, restricted to the publisher's domains.
 _PRODUCT_PUBLISHERS = {
     ("codex",): ("openai.com", "chatgpt.com"),
@@ -29,6 +30,13 @@ def _words(value: str) -> tuple[str, ...]:
 
 def _contains(text: tuple[str, ...], phrase: tuple[str, ...]) -> bool:
     return bool(phrase) and any(text[i:i + len(phrase)] == phrase for i in range(len(text)))
+
+
+def _reports_firsthand(sentence: str, product: tuple[str, ...]) -> bool:
+    experience = _FIRSTHAND.search(sentence)
+    if experience is None:
+        return False
+    return not _HYPOTHETICAL.search(sentence[:experience.start()]) and _contains(_words(sentence), product)
 
 
 def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]]:
@@ -109,7 +117,7 @@ def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]
                                  "text": excerpt})
             elif kind in {"post", "comment", "review", "page"} and (
                 any(
-                    _FIRSTHAND.search(sentence) and _contains(_words(sentence), specific)
+                    _reports_firsthand(sentence, specific)
                     for sentence in re.split(r"[.!?。！？\n]", excerpt)
                 )
             ):
