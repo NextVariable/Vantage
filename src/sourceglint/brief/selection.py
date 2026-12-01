@@ -466,6 +466,8 @@ def _coverage_lines(coverage: Any) -> list[str]:
     if not c:
         return []
     lines: list[str] = []
+    adaptive = c.get("adaptive_research") or {}
+    host_led = adaptive.get("planning_status") == "host_led"
 
     markets = [str(m) for m in (c.get("markets_covered") or []) if m]
     if markets:
@@ -486,13 +488,13 @@ def _coverage_lines(coverage: Any) -> list[str]:
         lines.append("Evidence: " + "; ".join(bits))
 
     reached = [str(s) for s in (c.get("successful_sources") or []) if s]
-    if reached:
+    if reached and not host_led:
         lines.append("Retrieval routes: " + ", ".join(sorted(reached)))
     platforms = c.get("original_platforms") or []
     if platforms:
         lines.append("Original platforms: " + ", ".join(sorted(platforms)))
     counts = c.get("platform_counts") or {}
-    if counts:
+    if counts and not host_led:
         lines.append(
             "Platform item counts: "
             + ", ".join(f"{name} {int(count)}" for name, count in sorted(counts.items()))
@@ -502,18 +504,16 @@ def _coverage_lines(coverage: Any) -> list[str]:
             f"Syndicated copies: {int(c['syndicated_copy_count'])} (not independent corroboration)."
         )
     searched = c.get("searched_targets") or []
-    if searched:
+    if searched and not host_led:
         lines.append("Host targets actually searched: " + ", ".join(sorted(searched)))
     unavailable = c.get("unavailable_targets") or []
     if unavailable:
         lines.append("Host targets unavailable: " + ", ".join(sorted(unavailable)))
-    adaptive = c.get("adaptive_research") or {}
     gaps = list(dict.fromkeys(str(gap) for gap in c.get("gaps") or ()))
-    host_led = adaptive.get("planning_status") == "host_led"
     lines.extend("Coverage limitation: " + gap for gap in (gaps[:6] if host_led else gaps))
     if host_led and len(gaps) > 6:
         lines.append(f"Additional route notes in run diagnostics: {len(gaps) - 6}.")
-    if adaptive:
+    if adaptive and not host_led:
         lines.append(f"Research rounds: {len(adaptive['rounds'])} · Stop: {adaptive['stop_reason']}.")
         if adaptive["planning_status"] not in {"planned", "host_led"}:
             lines.append("Structured planning was unavailable; used a bounded query expansion.")

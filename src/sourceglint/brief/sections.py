@@ -200,9 +200,14 @@ def _insight_bullet(statement: str, confidence: float, eids: tuple[str, ...], lo
     return f"- **{_inline(statement)}**\n  {meta}"
 
 
-def facts(sel: SelectedBrief, lookup: Mapping[str, object]) -> str:
+def facts(sel: SelectedBrief, lookup: Mapping[str, object], *, answer_first: bool = False) -> str:
     if not sel.facts:
+        if answer_first:
+            return _heading(2, H["facts"]) + "The retained evidence did not yield a checked answer. See the observations and coverage below.\n\n"
         return ""
+    if answer_first:
+        body = "\n".join(f"- {_inline(f.statement)} — {refs(lookup, f.evidence_ids)}" for f in sel.facts)
+        return _heading(2, H["facts"]) + body + "\n\n"
     body = "\n".join(_insight_bullet(f.statement, f.confidence, f.evidence_ids, lookup) for f in sel.facts)
     return _heading(2, H["facts"]) + body + "\n\n"
 

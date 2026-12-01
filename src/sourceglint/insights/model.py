@@ -30,7 +30,7 @@ TASK_INSIGHT_DEDUP = "insight_dedup"
 
 #: Prompt versions — bump when the Markdown prompt changes semantics.
 PROMPT_VERSIONS: dict[str, str] = {
-    TASK_FACT_SYNTHESIS: "fact_synthesis:v3",
+    TASK_FACT_SYNTHESIS: "fact_synthesis:v4",
     TASK_CLAIM_VERIFICATION: "claim_support_verification:v1",
     TASK_INFERENCE_SYNTHESIS: "inference_synthesis:v1",
     TASK_GTM_IMPLICATIONS: "gtm_implications:v1",

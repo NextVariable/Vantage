@@ -198,7 +198,14 @@ def _lexically_comparable(left: str, right: str) -> bool:
     construction. That is not evidence of an unrelated citation, so the fact is
     routed to the semantic stage instead of being rejected.
     """
-    return bool(_CJK_CHARS.search(left)) == bool(_CJK_CHARS.search(right))
+    def writing_system(text: str) -> str:
+        if re.search(r"[\u3041-\u3096\u30a1-\u30fa]", text):
+            return "kana"
+        if re.search(r"[\uac00-\ud7a3]", text):
+            return "hangul"
+        return "han" if _CJK_CHARS.search(text) else "other"
+
+    return writing_system(left) == writing_system(right)
 
 
 def _claim_support(

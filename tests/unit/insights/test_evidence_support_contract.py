@@ -198,6 +198,19 @@ def test_same_language_unrelated_quote_is_still_rejected():
     assert support.claims[0].verdict == "unrelated"
 
 
+def test_japanese_quote_for_chinese_claim_requires_an_independent_semantic_verdict():
+    text = "毎朝ヘルスケアの情報をGoogleドライブにアップしてもらい、それをClaude Codeで作ったダッシュボードに反映させています。"
+    statement = "一位日文作者报告，每晨将健康数据上传至 Google Drive，再同步至用 Claude Code 制作的仪表盘。"
+    evidence = {"ev1": ev("ev1", text), "ev2": ev("ev2", "別の記事には表計算ソフトについてだけ書いてあります。")}
+    support = verify_fact_support(statement, ("ev1",), [claim(statement, "ev1", text)], evidence)
+    assert support.status == "unverified"
+    assert support.claims[0].verdict == "needs_semantic"
+    assert apply_semantic_verdicts(support, [{"claim_index": 0, "verdict": "partial"}]).status == "partial"
+    assert apply_semantic_verdicts(support, [{"claim_index": 0, "verdict": "supported"}]).status == "verified"
+    crosswired = verify_fact_support(statement, ("ev2",), [claim(statement, "ev2", text)], evidence)
+    assert crosswired.rejected
+
+
 def test_semantic_stage_is_the_only_path_to_verified():
     text = "OpenCode Plus shipped release v1.2 on 2026-10-01."
     evidence = {"ev1": ev("ev1", text)}

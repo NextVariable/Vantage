@@ -164,7 +164,7 @@ class SynthesisBudget:
         if self.deadline is None:
             return None
         if self.interactive:
-            budget = {"fact_synthesis": 32, "claim_verification": 25, "inference_synthesis": 10}
+            budget = {"fact_synthesis": 42, "claim_verification": 30, "inference_synthesis": 10}
             if stage in budget:
                 upper = self.deadline - self.brief_floor_seconds
                 if stage == "fact_synthesis":

@@ -550,12 +550,36 @@ class AdaptiveResearch:
                         initial.append(route)
         if self.interactive:
             language = self.plan.get("languages", ["en"])[0]
+            products = ()
+            if self.plan.get("mode") == "competitor":
+                from ..brief.competition import comparison_products
+
+                products = comparison_products(self.plan["topic"], self.plan)
+                if products:
+                    self.plan["entities"] = list(products)
+                    self.plan["research_objects"] = list(products)
+                    self.protect_entities = self.research_objects = products
             seed = self._route(self.plan["topic"], language, "host_web_search")
             if seed is not None and self._claim(seed):
                 initial.append(seed)
             # Reserve the first request for the host, then spend at most one
             # query on each of a few independent native routes.
             native = [route for route in fallback if route.source not in {"host_web_search", "official_web"}]
+            # Divide the existing native allowance across products. The host
+            # gets the same locked list for both publisher and community work.
+            if products:
+                native_sources = tuple(dict.fromkeys(route.source for route in native))
+                for index, product in enumerate(products):
+                    if not native_sources:
+                        break
+                    start = index % len(native_sources)
+                    for source in native_sources[start:] + native_sources[:start]:
+                        route = self._route(product, language, source)
+                        if route is not None and self._claim(route):
+                            initial.append(route)
+                            break
+                if initial:
+                    return initial
             if self.plan.get("mode") == "voc" and self.plan.get("market") == "jp":
                 native.sort(key=lambda route: route.source not in {"note", "qiita", "zenn"})
             for route in native:

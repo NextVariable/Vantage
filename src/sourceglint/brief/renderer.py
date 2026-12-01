@@ -24,7 +24,8 @@ __all__ = ["render_brief_markdown", "render_no_evidence_markdown"]
 
 
 def render_brief_markdown(
-    selected: SelectedBrief, ledger: Any = None, *, comparison: Mapping | None = None
+    selected: SelectedBrief, ledger: Any = None, *, comparison: Mapping | None = None,
+    answer_first: bool = False,
 ) -> str:
     """Render a fully selected brief to deterministic Markdown.
 
@@ -35,9 +36,10 @@ def render_brief_markdown(
     lookup = sections._evidence_lookup(ledger) if ledger is not None else {}
     parts = [
         sections.research_context(selected.context),
+        sections.facts(selected, lookup, answer_first=True) if answer_first else "",
         sections.comparison(comparison, lookup),
-        sections.executive(selected),
-        sections.facts(selected, lookup),
+        sections.executive(selected) if not answer_first else "",
+        sections.facts(selected, lookup) if not answer_first else "",
         sections.inferences(selected, lookup),
         sections.platform_observations(selected, lookup),
         sections.actions(selected, lookup),

@@ -196,6 +196,7 @@ def _run_insights(
         weak_signal_ids=weak_signal_ids,
         include_gtm_implications=include_gtm_implications,
         budget=budget,
+        answer_first=bool(budget and budget.interactive and not include_gtm_implications),
     )
     warnings.extend(f"insights: {w}" for w in result.warnings)
     return result, warnings

@@ -437,6 +437,9 @@ class ResearchPipeline:
         host_observations: list[dict] = []
         absence_observations: list[dict] = []
         trace: list[tuple[str, str, str, list[RawSourceResult]]] = []
+        products = tuple(plan.get("research_objects") or ()) if interactive and plan.get("mode") == "competitor" else ()
+        if len(products) < 2:
+            products = ()
 
         # Group retrieval plans by source so each adapter call is one request
         # (the cache key includes the query, so a per-(source,query) request
@@ -486,8 +489,13 @@ class ResearchPipeline:
                 }
                 if adaptive:
                     request["host_target_budget"] = 3
+                if products and source_name == "host_web_search":
+                    request["comparison_entities"] = list(products)
                 try:
-                    route_deadline = monotonic() + (62 if source_name == "host_web_search" else 6) if interactive else None
+                    route_deadline = None
+                    if interactive:
+                        seconds = 62 if source_name == "host_web_search" else (12 / len(products) if products else 6)
+                        route_deadline = monotonic() + seconds
                     with deadline_scope(route_deadline):
                         if adaptive:
                             request["remaining_seconds"] = remaining_time()
@@ -496,7 +504,9 @@ class ResearchPipeline:
                     self._record_host_observation(adapter, r, host_observations)
                     _collect_absences(adapter, absence_observations)
                     status = classify_adapter_exception(exc)
-                    blocked.add(source_name)
+                    local_timeout = bool(products and r.query in products and status == SourceStatus.TIMEOUT)
+                    if not local_timeout:
+                        blocked.add(source_name)
                     trace.append((source_name, r.query, status.value, []))
                     for limitation in getattr(adapter, "limitations", []):
                         if limitation not in rep.warnings:
@@ -513,6 +523,8 @@ class ResearchPipeline:
                     else:
                         rep.status = status
                         rep.append_warning(f"{status.value}: {exc.reason}")
+                    if local_timeout:
+                        continue
                     break
                 except Exception as exc:  # pragma: no cover - defensive
                     blocked.add(source_name)
@@ -549,6 +561,8 @@ class ResearchPipeline:
 
             raw_results.extend(adapter_results)
             rep.count = len(adapter_results)
+            if rep.count and rep.status == SourceStatus.TIMEOUT:
+                rep.status = SourceStatus.PARTIAL
             for limitation in getattr(adapter, "limitations", []):
                 if limitation not in rep.warnings:
                     rep.warnings.append(limitation)

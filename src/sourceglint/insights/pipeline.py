@@ -54,6 +54,7 @@ def run_insight_pipeline(
     weak_signal_ids: set[str] | None = None,
     include_gtm_implications: bool = True,
     budget: SynthesisBudget | None = None,
+    answer_first: bool = False,
 ) -> InsightPipelineResult:
     """Run the full Signal → FACT → INFERENCE → Insight pipeline (Phase 6A).
 
@@ -78,12 +79,12 @@ def run_insight_pipeline(
         with deadline_scope(budget.stage_deadline(_FACT_STAGE)):
             fact_result = synthesize_facts(
                 prepared, model, evidence_by_id,
-                research_context=ctx, cache=cache,
+                research_context=ctx, cache=cache, answer_first=answer_first,
             )
     else:
         fact_result = synthesize_facts(
             prepared, model, evidence_by_id,
-            research_context=ctx, cache=cache,
+            research_context=ctx, cache=cache, answer_first=answer_first,
         )
     warnings.extend(fact_result.warnings)
     if not fact_result.validated:
@@ -171,7 +172,12 @@ def run_insight_pipeline(
 
     # 3. Synthesize inferences
     inference_skip = ""
-    if budget is not None:
+    if answer_first:
+        inference_skip = "optional inference deferred on the answer-first path"
+        inference_result = InferenceSynthesisResult(model_status="not_requested")
+        if budget is not None:
+            budget.mark_stage(_INFERENCE_STAGE, "skipped", inference_skip)
+    elif budget is not None:
         allowed, reason = budget.allow(_INFERENCE_STAGE)
         if allowed:
             with deadline_scope(budget.stage_deadline(_INFERENCE_STAGE)):
@@ -342,8 +348,9 @@ def run_insight_pipeline(
     # 10. Model status
     model_status = {
         _FACT_STAGE: fact_result.model_status,
-        _INFERENCE_STAGE: inference_result.model_status,
     }
+    if not answer_first:
+        model_status[_INFERENCE_STAGE] = inference_result.model_status
     if gtm_result is not None:
         model_status[_GTM_STAGE] = gtm_result.model_status
 

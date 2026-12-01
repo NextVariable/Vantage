@@ -39,8 +39,7 @@ def _reports_firsthand(sentence: str, product: tuple[str, ...]) -> bool:
     return not _HYPOTHETICAL.search(sentence[:experience.start()]) and _contains(_words(sentence), product)
 
 
-def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]]:
-    """Select literal, product-attributable observations without assigning new FACTs."""
+def comparison_products(query, plan) -> tuple[str, ...]:
     question = _words(query)
     explicit = _EXPLICIT_LIST.search(query)
     candidates = {}
@@ -68,8 +67,12 @@ def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]
         named_products = tuple(dict.fromkeys(name for name in names_in_list if set(_words(name)) - _GENERIC))
         if len(named_products) >= 2:
             products = named_products
-    if len(products) < 2:
-        return (), []
+    return products if len(products) >= 2 else ()
+
+
+def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]]:
+    """Select literal, product-attributable observations without assigning new FACTs."""
+    products = comparison_products(query, plan)
 
     rows = []
     for item in ledger:

@@ -461,8 +461,15 @@ def run_sourceglint(
         opportunity_started = monotonic()
         opportunity_meter = MeteredModel(model, SynthesisBudget(deadline=run_deadline))
         with deadline_scope(run_deadline):
+            opportunity_insights = outcome.insights
+            if interactive:
+                opportunity_insights = tuple(
+                    row for row in opportunity_insights if outcome.insight_diagnostics.get(
+                        row["insight_id"], {}
+                    ).get("support_status") == "verified"
+                )
             hypotheses, state = discover_opportunities(
-                opportunity_meter, parsed.query, outcome.insights, ctx.ledger,
+                opportunity_meter, parsed.query, opportunity_insights, ctx.ledger,
                 research_assessments=adaptive_run.assessments if adaptive_run else (),
             )
         diagnostics["opportunity_discovery"] = {"status": state, "hypotheses": hypotheses}

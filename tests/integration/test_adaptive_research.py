@@ -802,3 +802,29 @@ def test_demand_synthesis_prioritizes_actual_body_and_preserves_other_ledger_row
     ), row("tutorial", "How to use the tool", "The vendor's tutorial describes the product's new process.", "page")]
     assert _interactive_evidence(ledger, frozenset({"title"}), demand=True) == ["voice", "tutorial"]
     assert len(ledger) == 3
+
+
+def test_comparison_reserves_native_attempts_for_each_named_product_after_host_timeout():
+    from sourceglint.host_stdio import StdioHostModel
+    from sourceglint.pipeline.adapters import AdapterTimeout
+
+    calls = []
+
+    class Adapter:
+        def __init__(self, name):
+            self.name = name
+
+        def retrieve(self, plan, request):
+            calls.append((self.name, request))
+            raise AdapterTimeout(self.name, "fixed timeout")
+
+    run_sourceglint(
+        "比较 Nimbus、Orchard、Pine 的近期更新和用户反馈", mode="competitor",
+        model=StdioHostModel(io.StringIO(), io.StringIO(), host_led=True),
+        adaptive=True, as_of=AS_OF, research_rounds=1,
+        sources=[source("github"), source("reddit"), {**source("host_web_search"), "type": "web"}],
+        adapter_factory=lambda name, plan: Adapter(name),
+    )
+    assert calls[0][1]["comparison_entities"] == ["Nimbus", "Orchard", "Pine"]
+    assert {request["query"] for _, request in calls[1:]} == {"Nimbus", "Orchard", "Pine"}
+    assert all(0 < request["remaining_seconds"] <= 4 for _, request in calls[1:])
