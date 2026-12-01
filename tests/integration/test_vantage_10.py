@@ -268,3 +268,13 @@ def test_three_explicit_competitors_keep_origins_and_collapse_parser_fragments()
     assert {(row["product"], row["id"]) for row in rows} == {
         ("Codex", "0"), ("Claude Code", "1"), ("Cursor", "2"),
     }
+
+
+def test_explicit_competition_list_preserves_mixed_case_and_excludes_category():
+    from sourceglint.brief.competition import collect_comparison
+
+    products, _ = collect_comparison(
+        "最近30天，pgBackRest、WAL-G、Barman 三个 PostgreSQL 备份工具有哪些变化？",
+        {"entities": ["WAL-G", "Barman", "PostgreSQL"]}, [],
+    )
+    assert products == ("pgBackRest", "WAL-G", "Barman")

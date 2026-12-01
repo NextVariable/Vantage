@@ -311,8 +311,8 @@ class ResearchPipeline:
             assessment_deadline = min(adaptive.deadline, monotonic() + 14) if adaptive.interactive else adaptive.deadline
             with deadline_scope(assessment_deadline):
                 expired = not _time_available(7 if adaptive.interactive else MIN_ASSESS_SECONDS)
-                if adaptive.interactive and sum(has_substantive_body(item) for item in snapshot) >= 3:
-                    adaptive.stop_reason = "no_eligible_followup"
+                if adaptive.interactive and sum(has_substantive_body(item) for item in snapshot) >= 2:
+                    adaptive.stop_reason = "no_material_gain"
                     retrievals = []
                     expired = False
                 elif not expired:

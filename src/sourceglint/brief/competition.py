@@ -18,6 +18,9 @@ _PRODUCT_PUBLISHERS = {
     ("claude", "code"): ("claude.com", "anthropic.com"),
 }
 _GENERIC = {"ai", "app", "tool", "assistant", "editor", "platform", "software"}
+_PRODUCT_NAME = r"[A-Za-z][A-Za-z0-9.+_-]*(?:[ \t]+[A-Z][A-Za-z0-9.+_-]*){0,3}"
+_SEPARATOR = r"[ \t]*(?:[、,，]|\bvs\.?\s+)[ \t]*"
+_EXPLICIT_LIST = re.compile(rf"{_PRODUCT_NAME}(?:{_SEPARATOR}{_PRODUCT_NAME}){{1,3}}")
 
 
 def _words(value: str) -> tuple[str, ...]:
@@ -31,6 +34,7 @@ def _contains(text: tuple[str, ...], phrase: tuple[str, ...]) -> bool:
 def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]]:
     """Select literal, product-attributable observations without assigning new FACTs."""
     question = _words(query)
+    explicit = _EXPLICIT_LIST.search(query)
     candidates = {}
     for product in (*(plan.get("research_objects") or ()), *(plan.get("entities") or ())):
         if isinstance(product, str) and _contains(question, _words(product)):
@@ -50,6 +54,12 @@ def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]
         index for index in range(len(question)) if question[index:index + len(name)] == name
     ))
     products = tuple(candidates[name] for name in names[:4])
+    if explicit:
+        names_in_list = re.split(_SEPARATOR, explicit[0])
+        names_in_list[0] = re.sub(r"^(?:compare|evaluate|between)\s+", "", names_in_list[0], flags=re.I)
+        named_products = tuple(dict.fromkeys(name for name in names_in_list if set(_words(name)) - _GENERIC))
+        if len(named_products) >= 2:
+            products = named_products
     if len(products) < 2:
         return (), []
 
@@ -77,7 +87,7 @@ def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]
             if not specific:
                 continue
             title_matches = _contains(title, name) or _contains(title, specific)
-            site_matches = brand in host and not shared_hosting or publisher_owner == brand
+            site_matches = brand in host and not shared_hosting or _words(publisher_owner) == name
             description_matches = len(specific) == 1 or any(word in title or word in host for word in specific[1:])
             official_domain = any(
                 hostname == domain or hostname.endswith("." + domain)

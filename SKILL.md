@@ -45,7 +45,7 @@ Do not treat a shared word or an automated coding signature as product feedback.
 Run from the Skill folder in an interactive terminal:
 
 ```sh
-.venv/bin/vantage 'USER QUERY' \
+SOURCEGLINT_HOST_PROTOCOL=v2 .venv/bin/vantage 'USER QUERY' \
   --model sourceglint.host_stdio:build_model \
   --public-sources-only --host-sources-stdio --registry config/sources-hybrid.yaml \
   --ledger runs/research-unique-name/evidence.jsonl --json
@@ -78,8 +78,10 @@ substituting another.
 Host targets are suggestions. If the user explicitly requests a catalog
 platform with a compatible public web route, prefer that domain even if a
 higher-priority suggestion took its slot. Replace a suggestion within the
-same host target budget. Report the catalog ID in `searched_targets` only
-after trying it. Respect access, market, language, and dates. Undated excerpts
+same host target budget. Use native search to choose the strongest dated
+originals. Send the useful first batch before the request deadline so
+synthesis and evidence verification still have time. Report the catalog ID in
+`searched_targets` only after trying it. Respect access, market, language, and dates. Undated excerpts
 can guide discovery; only a dated original item belongs in the ledger.
 
 Pass the query as safely quoted data. Choose a fresh ledger path for each run.

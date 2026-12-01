@@ -164,11 +164,11 @@ class SynthesisBudget:
         if self.deadline is None:
             return None
         if self.interactive:
-            budget = {"fact_synthesis": 28, "claim_verification": 19, "inference_synthesis": 15}
+            budget = {"fact_synthesis": 32, "claim_verification": 25, "inference_synthesis": 10}
             if stage in budget:
                 upper = self.deadline - self.brief_floor_seconds
                 if stage == "fact_synthesis":
-                    upper -= min(12, self.remaining() / 3)
+                    upper -= min(18, self.remaining() / 3)
                 return min(upper, self.clock() + budget[stage])
         if stage == "clustering":
             return self.deadline - self.fact_reserve_seconds - self.brief_floor_seconds
