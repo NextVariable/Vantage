@@ -40,7 +40,7 @@ from ..normalization import (
     normalize_raw,
     validate_evidence_payload,
 )
-from .adaptive import AdaptiveResearch
+from .adaptive import AdaptiveResearch, has_substantive_body
 from .adapters import AdapterError, RawSourceResult, SourceAdapter
 from .cache import RetrievalCache, cache_key_for
 from .coverage import CoverageReport, build_coverage_report
@@ -245,6 +245,7 @@ class ResearchPipeline:
             with deadline_scope(adaptive.deadline if adaptive else None):
                 batch, reports, observations, trace, absences = self._retrieve_batch(
                     plan, retrievals, source_entries_by_name, blocked, adaptive=adaptive is not None,
+                    interactive=adaptive is not None and adaptive.interactive,
                 )
             retrieval_seconds = monotonic() - retrieval_started
             raw_results.extend(batch)
@@ -307,9 +308,14 @@ class ResearchPipeline:
                 "retrieval_seconds": round(retrieval_seconds, 2),
             })
             assessment_started = monotonic()
-            with deadline_scope(adaptive.deadline):
-                expired = not _time_available(MIN_ASSESS_SECONDS)
-                if not expired:
+            assessment_deadline = min(adaptive.deadline, monotonic() + 14) if adaptive.interactive else adaptive.deadline
+            with deadline_scope(assessment_deadline):
+                expired = not _time_available(7 if adaptive.interactive else MIN_ASSESS_SECONDS)
+                if adaptive.interactive and sum(has_substantive_body(item) for item in snapshot) >= 3:
+                    adaptive.stop_reason = "no_eligible_followup"
+                    retrievals = []
+                    expired = False
+                elif not expired:
                     retrievals = adaptive.assess(
                         snapshot, blocked=blocked,
                         allow_search=round_number < rounds,
@@ -425,7 +431,7 @@ class ResearchPipeline:
                 "unanswered_parts": list(adapter.unanswered_parts),
             })
 
-    def _retrieve_batch(self, plan, retrievals, source_entries_by_name, blocked, *, adaptive):
+    def _retrieve_batch(self, plan, retrievals, source_entries_by_name, blocked, *, adaptive, interactive=False):
         raw_results: list[RawSourceResult] = []
         per_source: dict[str, SourceStatusReport] = {}
         host_observations: list[dict] = []
@@ -480,9 +486,12 @@ class ResearchPipeline:
                 }
                 if adaptive:
                     request["host_target_budget"] = 3
-                    request["remaining_seconds"] = remaining_time()
                 try:
-                    out = adapter.retrieve(plan=plan, request=request)
+                    route_deadline = monotonic() + (50 if source_name == "host_web_search" else 8) if interactive else None
+                    with deadline_scope(route_deadline):
+                        if adaptive:
+                            request["remaining_seconds"] = remaining_time()
+                        out = adapter.retrieve(plan=plan, request=request)
                 except AdapterError as exc:
                     self._record_host_observation(adapter, r, host_observations)
                     _collect_absences(adapter, absence_observations)

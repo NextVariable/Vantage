@@ -317,7 +317,15 @@ def run_sourceglint(
         raise ValueError("adaptive research requires a fresh evidence ledger")
     budget = ResearchBudget(research_rounds, research_timeout_seconds) if adaptive else None
     started = monotonic()
-    run_deadline = started + budget.timeout_seconds + 45 if budget else None
+    from ..host_stdio import StdioHostModel
+
+    interactive = isinstance(model, StdioHostModel) and model.host_led and any(
+        row.get("name") == "host_web_search" and row.get("enabled") for row in source_list
+    )
+    run_seconds = min(budget.timeout_seconds + 45, 138) if budget and interactive else (
+        budget.timeout_seconds + 45 if budget else None
+    )
+    run_deadline = started + run_seconds if run_seconds is not None else None
     # Research must not consume the whole wall clock: synthesis (signals,
     # insights, brief) needs model calls of its own. Reserve a bounded share
     # instead of letting the last retrieval round run into the final seconds.
@@ -347,7 +355,7 @@ def run_sourceglint(
         research_deadline = started + research_seconds
     adaptive_run = AdaptiveResearch(
         model, plan, source_list, budget=budget, opportunities=opportunities,
-        deadline=research_deadline,
+        deadline=research_deadline, interactive=interactive,
     ) if budget else None
 
     # 3) Run the full engine.
@@ -436,7 +444,7 @@ def run_sourceglint(
             "routes_executed": sum(row.get("executed_routes", 0) for row in rounds),
             "routes_empty": sum(row.get("empty_routes", 0) for row in rounds),
             "routes_failed": sum(row.get("failed_routes", 0) for row in rounds),
-            "research_model_calls": research.get("planning_model_calls"),
+            "research_model_calls": research.get("model_calls"),
             "retained_evidence": outcome.evidence_count,
             # Each phase reports its own outcome, so a late or failed stage is
             # visible without inferring it from the final status.

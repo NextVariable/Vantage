@@ -29,7 +29,7 @@ from typing import Any, Sequence
 from .application.api import run_sourceglint
 from .interface.platforms import canonical_platform
 from .application.runtime import default_adapter_factory, default_sources
-from .host_stdio import StdioHostSource
+from .host_stdio import StdioHostModel, StdioHostSource
 from .ledger import EvidenceLedger
 from .interface.request import MODES
 from .resources import data_path
@@ -189,6 +189,9 @@ def _main(argv: Sequence[str] | None, *, branded: bool) -> int:
             raise ValueError("paid source attempts require an explicit nonnegative budget outside public-only mode")
         sources = _load_registry(args.registry)
         model = _load_model(args.model)
+        # The legacy launcher keeps its established interactive frame order.
+        if isinstance(model, StdioHostModel):
+            model.host_led = branded and args.host_sources_stdio
         if args.public_sources_only:
             sources = [
                 row for row in (sources if sources is not None else default_sources())

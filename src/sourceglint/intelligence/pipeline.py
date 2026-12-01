@@ -34,9 +34,10 @@ from ..deadline import deadline_scope
 from ..ledger import EvidenceLedger
 from ..synthesis_budget import SynthesisBudget
 from .cache import SemanticCache
-from .clustering import ClusteringOutcome, cluster
+from .clustering import ClusteringOutcome, cluster, validate_clusters
 from .contradiction import ContradictionAssessment, analyze_contradictions
 from .dtos import (
+    ClusterDraft,
     IntelligencePipelineResult,
     ResearchContext,
     ValidatedCluster,
@@ -67,6 +68,7 @@ def run_intelligence_pipeline(
     cfg: scoring.ScoringConfig | None = None,
     drop_baseline_only: bool = True,
     budget: SynthesisBudget | None = None,
+    interactive: bool = False,
 ) -> IntelligencePipelineResult:
     """Run the full Evidence → Cluster → Signal pipeline (Phase 5).
 
@@ -82,7 +84,17 @@ def run_intelligence_pipeline(
 
     ctx = research_context or ResearchContext()
     try:
-        if budget is not None:
+        if interactive:
+            # Seed provisional per-record signals without waiting for an
+            # extra host turn. The fact model still judges relevance and
+            # the existing claim contract validates every assertion.
+            provisional, notes = validate_clusters(
+                (item.evidence_id for item in prepared),
+                (ClusterDraft(item.title or item.source, item.title or ctx.topic,
+                              (item.evidence_id,)) for item in prepared),
+            )
+            clustering_outcome = ClusteringOutcome(tuple(provisional), tuple(notes), degraded=True)
+        elif budget is not None:
             with deadline_scope(budget.stage_deadline(_CLUSTERING_STAGE)):
                 clustering_outcome: ClusteringOutcome = cluster(
                     prepared, model, research_context=ctx, cache=cache
@@ -161,7 +173,10 @@ def run_intelligence_pipeline(
             # Cannot happen when contradiction ran, but stay total.
             assessment = ContradictionAssessment(cluster_id=cluster_item.cluster_id)
         semantic_reason = ""
-        if budget is not None:
+        if interactive:
+            semantic_reason = "optional semantic scoring deferred on the interactive path"
+            semantic_skips += 1
+        elif budget is not None:
             allowed, reason = budget.allow(_SEMANTIC_STAGE)
             if not allowed:
                 budget.record_refusal(_SEMANTIC_STAGE, reason)
@@ -210,7 +225,7 @@ def run_intelligence_pipeline(
     if budget is not None:
         if semantic_skips and not semantic_calls:
             budget.mark_stage(
-                _SEMANTIC_STAGE, "skipped", "semantic factors skipped: budget"
+                _SEMANTIC_STAGE, "skipped", "optional semantic scoring deferred" if interactive else "semantic factors skipped: budget"
             )
         elif semantic_skips or semantic_degraded:
             budget.mark_stage(_SEMANTIC_STAGE, "degraded")

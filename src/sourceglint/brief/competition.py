@@ -12,6 +12,11 @@ _FIRSTHAND = re.compile(
     r"\b(?:i've|we've)\s+(?:used|tried|tested|installed|switched)\b|実際に使|使ってみ|我用|我试",
     re.I,
 )
+# Product-to-publisher relationships, restricted to the publisher's domains.
+_PRODUCT_PUBLISHERS = {
+    ("codex",): ("openai.com", "chatgpt.com"),
+    ("claude", "code"): ("claude.com", "anthropic.com"),
+}
 _GENERIC = {"ai", "app", "tool", "assistant", "editor", "platform", "software"}
 
 
@@ -26,17 +31,25 @@ def _contains(text: tuple[str, ...], phrase: tuple[str, ...]) -> bool:
 def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]]:
     """Select literal, product-attributable observations without assigning new FACTs."""
     question = _words(query)
-    products = []
-    names = set()
+    candidates = {}
     for product in (*(plan.get("research_objects") or ()), *(plan.get("entities") or ())):
-        if not isinstance(product, str):
-            continue
-        name = _words(product)
-        specific = tuple(word for word in name if word not in _GENERIC)
-        if specific and specific not in names and _contains(question, name):
-            products.append(product)
-            names.add(specific)
-    products = products[:4]
+        if isinstance(product, str) and _contains(question, _words(product)):
+            name = _words(product)
+            if set(name) - _GENERIC:
+                candidates.setdefault(name, product)
+    # The fallback parser may emit adjacent tokens as separate entities.
+    for phrase in re.findall(r"[A-Z][\w.+-]*(?:[ \t]+[A-Z][\w.+-]*)+", query):
+        name = _words(phrase)
+        if len(name) > 1 and (all((word,) in candidates for word in name)
+                              or name in _PRODUCT_PUBLISHERS):
+            candidates.setdefault(name, phrase)
+    names = [name for name in candidates if not any(
+        len(other) > len(name) and _contains(other, name) for other in candidates
+    )]
+    names.sort(key=lambda name: next(
+        index for index in range(len(question)) if question[index:index + len(name)] == name
+    ))
+    products = tuple(candidates[name] for name in names[:4])
     if len(products) < 2:
         return (), []
 
@@ -48,7 +61,8 @@ def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]
         if not excerpt or not item.url or not item.published_at or row.get("window") == "baseline":
             continue
         location = urlsplit(item.url)
-        host = (location.hostname or "").split(".")[:-1]
+        hostname = location.hostname or ""
+        host = hostname.split(".")[:-1]
         shared_hosting = location.hostname in {"github.com", "gitlab.com", "codeberg.org", "medium.com", "substack.com"}
         kind = row.get("source_type")
         publisher_owner = (
@@ -65,9 +79,15 @@ def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]
             title_matches = _contains(title, name) or _contains(title, specific)
             site_matches = brand in host and not shared_hosting or publisher_owner == brand
             description_matches = len(specific) == 1 or any(word in title or word in host for word in specific[1:])
+            official_domain = any(
+                hostname == domain or hostname.endswith("." + domain)
+                for domain in _PRODUCT_PUBLISHERS.get(name, ())
+            )
+            release_path = any(part in location.path.lower() for part in ("/changelog", "/release-notes", "/releases"))
+            product_mentioned = title_matches or _contains(_words(excerpt), name)
             if kind in {"release", "page"} and (
-                (site_matches and description_matches and (kind == "release" or
-                 any(part in location.path.lower() for part in ("/changelog", "/release-notes", "/releases"))))
+                (site_matches and description_matches and (kind == "release" or release_path))
+                or (official_domain and product_mentioned)
                 or (row.get("source") == "official_web" and title_matches)
             ):
                 rows.append({"product": product, "dimension": DIMENSIONS[0],
@@ -86,4 +106,4 @@ def collect_comparison(query, plan, ledger) -> tuple[tuple[str, ...], list[dict]
                 rows.append({"product": product, "dimension": DIMENSIONS[2],
                              "id": item.evidence_id, "label": "First-person account",
                              "text": excerpt})
-    return tuple(products), rows
+    return products, rows

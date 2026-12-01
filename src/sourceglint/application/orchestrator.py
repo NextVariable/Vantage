@@ -15,6 +15,8 @@ A downstream stage NEVER discards upstream results.
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Mapping, Sequence
@@ -133,6 +135,32 @@ def build_research_context(
 def _evidence_by_id(ledger: EvidenceLedger | EvidenceView) -> dict[str, Mapping[str, Any]]:
     """eid -> full payload map for the 6A/6B evidence contracts."""
     return {r.evidence_id: r.to_payload() for r in ledger}
+
+
+def _interactive_evidence(ledger, selected: frozenset[str], *, demand: bool) -> list[str]:
+    from collections import Counter
+    from ..pipeline.adaptive import _vendor_voice, has_substantive_body
+    from ..provenance import original_platform
+
+    ranked = []
+    for item in ledger:
+        data = item.to_payload()
+        title = item.title.strip()
+        if not has_substantive_body(data):
+            continue
+        product_tutorial = bool(re.search(
+            r"\b(?:tutorial|sponsored|affiliate|how to)\b|【PR】|提供[:：]", title, re.IGNORECASE
+        ))
+        weak_for_demand = demand and (product_tutorial or _vendor_voice(data)
+                                      or item.source_type not in {"post", "comment", "review"})
+        ranked.append((weak_for_demand, item.evidence_id not in selected, item))
+    counts: Counter[str] = Counter()
+    picked = []
+    for weak, unselected, item in sorted(ranked, key=lambda row: row[:2]):
+        origin = original_platform(item.url)
+        picked.append((weak, counts[origin], unselected, item.evidence_id))
+        counts[origin] += 1
+    return [eid for _, _, _, eid in sorted(picked)[:12]]
 
 
 def _weak_signal_ids(signal_diagnostics: Sequence[Any]) -> set[str]:
@@ -285,6 +313,12 @@ def orchestrate(
                 )
         if comparison_ids is not None:
             screened_ids = comparison_ids
+        elif adaptive.interactive:
+            # Prefer substantive, role-appropriate content even when coverage
+            # assessment timed out. Every record stays in the full ledger.
+            screened_ids = frozenset(_interactive_evidence(
+                ctx.ledger, screened_ids, demand=parsed.mode == "voc",
+            ))
         evidence_count = len(screened_ids)
         adaptive_coverage["synthesis_evidence_count"] = evidence_count
         adaptive_coverage["screening_fallback"] = screening_fallback
@@ -349,7 +383,7 @@ def orchestrate(
     # ---- Phase 5: signals -------------------------------------------------
     remaining = remaining_time()
     synthesis_budget = (
-        SynthesisBudget.from_remaining(remaining)
+        SynthesisBudget.from_remaining(remaining, interactive=bool(adaptive and adaptive.interactive))
         if remaining is not None else SynthesisBudget(deadline=None)
     )
     metered = MeteredModel(ctx.model, synthesis_budget)
@@ -363,6 +397,7 @@ def orchestrate(
             cache=ctx.semantic_cache,
             drop_baseline_only=ctx.drop_baseline_only,
             budget=synthesis_budget,
+            interactive=bool(adaptive and adaptive.interactive),
         )
     except IntelligencePipelineError as exc:
         warnings.append(f"signals: {exc}")

@@ -95,6 +95,7 @@ class SynthesisBudget:
     deadline: float | None
     clock: Callable[[], float] = monotonic
     initial_seconds: float = 0.0
+    interactive: bool = False
     fact_reserve_seconds: float = 0.0
     inference_reserve_seconds: float = 0.0
     brief_floor_seconds: float = BRIEF_FLOOR_SECONDS
@@ -118,6 +119,7 @@ class SynthesisBudget:
         remaining: float,
         *,
         clock: Callable[[], float] = monotonic,
+        interactive: bool = False,
     ) -> "SynthesisBudget":
         """Split the remaining wall clock into protected and opportunistic time."""
         remaining = max(0.0, float(remaining))
@@ -128,6 +130,7 @@ class SynthesisBudget:
             deadline=clock() + remaining,
             clock=clock,
             initial_seconds=remaining,
+            interactive=interactive,
             fact_reserve_seconds=fact,
             inference_reserve_seconds=inference,
         )
@@ -160,6 +163,13 @@ class SynthesisBudget:
         """Absolute deadline for a stage, preserving the stages that follow it."""
         if self.deadline is None:
             return None
+        if self.interactive:
+            budget = {"fact_synthesis": 28, "claim_verification": 19, "inference_synthesis": 15}
+            if stage in budget:
+                upper = self.deadline - self.brief_floor_seconds
+                if stage == "fact_synthesis":
+                    upper -= min(12, self.remaining() / 3)
+                return min(upper, self.clock() + budget[stage])
         if stage == "clustering":
             return self.deadline - self.fact_reserve_seconds - self.brief_floor_seconds
         if stage == "contradiction":
@@ -202,7 +212,7 @@ class SynthesisBudget:
             need = self.brief_floor_seconds
         elif stage == "claim_verification":
             need = (
-                self.inference_reserve_seconds
+                (0 if self.interactive else self.inference_reserve_seconds)
                 + self.brief_floor_seconds
                 + min(self.observed_call_seconds(), 10.0)
             )

@@ -92,6 +92,11 @@ def _vendor_voice(item: Mapping[str, Any]) -> bool:
     return bool(_VENDOR_VOICE.search(str(item.get("content") or item.get("snippet") or "")))
 
 
+def has_substantive_body(item: Mapping[str, Any]) -> bool:
+    body = str(item.get("content") or item.get("snippet") or "").strip()
+    return len(body) >= 35 and body.casefold() != str(item.get("title") or "").strip().casefold()
+
+
 def split_evidence_requirements(question: Mapping[str, Any]) -> tuple[list[str], list[str]]:
     """Return (required, supporting) tiers for one subquestion.
 
@@ -318,13 +323,14 @@ class AdaptiveResearch:
 
     def __init__(self, model: Any, plan: Mapping[str, Any], sources: Sequence[dict],
                  *, budget: ResearchBudget | None = None, opportunities: bool = False,
-                 deadline: float | None = None):
+                 deadline: float | None = None, interactive: bool = False):
         self.model = model
         self.budget = budget or ResearchBudget()
         # Never let research run past the caller's reserved synthesis window.
         own_deadline = monotonic() + self.budget.timeout_seconds
         self.deadline = own_deadline if deadline is None else min(own_deadline, deadline)
         self.started = monotonic()
+        self.interactive = interactive
         self.planning_seconds = 0.0
         self.plan = {**plan, "budget": self.budget.to_dict(), "stop_conditions": list(STOP_CONDITIONS),
                      "opportunity_requested": opportunities}
@@ -334,6 +340,7 @@ class AdaptiveResearch:
         self.source_counts: Counter[str] = Counter()
         self.rounds: list[dict] = []
         self.model_calls = 0
+        self.planning_model_calls = 0
         self.stop_reason = ""
         self.assessments: list[dict] = []
         self._prior_grounding: dict[str, set[str]] = {}
@@ -421,8 +428,9 @@ class AdaptiveResearch:
 
     def prepare(self, fallback: Sequence[RetrievalPlan], *, target: str = "") -> list[RetrievalPlan]:
         planning_started = monotonic()
-        self.model_calls += int(remaining_time() != 0)
-        response = _complete(self.model, "research_planning", {
+        self.planning_model_calls = int(not self.interactive and remaining_time() != 0)
+        self.model_calls += self.planning_model_calls
+        response = None if self.interactive else _complete(self.model, "research_planning", {
             "instruction": (
                 "Decompose the user's topic into distinct, answerable research subquestions. "
                 "Keep their actual objective, objects, market, languages and publication window. "
@@ -458,6 +466,8 @@ class AdaptiveResearch:
                 for index, row in enumerate(sorted(response["subquestions"], key=lambda q: q["priority"]), 1)
             ]
         else:
+            if self.interactive:
+                self.planning_status = "host_led"
             self.plan.update(goal=self.plan["topic"][:240], research_objects=[
                 str(item)[:120] for item in self.plan.get("entities", [])[:8]
             ], subquestions=[{
@@ -465,6 +475,7 @@ class AdaptiveResearch:
                 "evidence_types": [], "preferred_sources": [s["name"] for s in self.eligible[:4]],
                 "completion_criterion": "At least one dated observation directly answering the question.",
                 "minimum_origins": 1, "query": self.plan["topic"][:240],
+                "focus": "demand" if self.plan.get("mode") == "voc" else "general",
                 "language": self.plan.get("languages", ["en"])[0],
             }])
 
@@ -537,6 +548,21 @@ class AdaptiveResearch:
                         continue
                     if self._claim(route):
                         initial.append(route)
+        if self.interactive:
+            language = self.plan.get("languages", ["en"])[0]
+            seed = self._route(self.plan["topic"], language, "host_web_search")
+            if seed is not None and self._claim(seed):
+                initial.append(seed)
+            # Reserve the first request for the host, then spend at most one
+            # query on each of a few independent native routes.
+            native = [route for route in fallback if route.source not in {"host_web_search", "official_web"}]
+            if self.plan.get("mode") == "voc" and self.plan.get("market") == "jp":
+                native.sort(key=lambda route: route.source not in {"note", "qiita", "zenn"})
+            for route in native:
+                if len(initial) >= 4:
+                    break
+                if not self.source_counts[route.source] and self._claim(route):
+                    initial.append(route)
         if not initial:
             if response:
                 self.planning_status = "fallback_routes"
@@ -783,7 +809,7 @@ class AdaptiveResearch:
             "planning_status": self.planning_status, "stop_reason": self.stop_reason,
             "rounds": [{k: v for k, v in row.items() if k != "retained_ids"} for row in self.rounds],
             "subquestions": self.assessments,
-            "planning_model_calls": self.model_calls, "model_calls": self.model_calls,
+            "planning_model_calls": self.planning_model_calls, "model_calls": self.model_calls,
             "elapsed_seconds": round(monotonic() - self.started, 2),
             "planning_seconds": self.planning_seconds,
             "retrieval_seconds": round(sum(row.get("retrieval_seconds", 0.0) for row in self.rounds), 2),

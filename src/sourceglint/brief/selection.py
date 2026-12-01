@@ -507,11 +507,15 @@ def _coverage_lines(coverage: Any) -> list[str]:
     unavailable = c.get("unavailable_targets") or []
     if unavailable:
         lines.append("Host targets unavailable: " + ", ".join(sorted(unavailable)))
-    lines.extend("Coverage limitation: " + str(gap) for gap in (c.get("gaps") or []))
     adaptive = c.get("adaptive_research") or {}
+    gaps = list(dict.fromkeys(str(gap) for gap in c.get("gaps") or ()))
+    host_led = adaptive.get("planning_status") == "host_led"
+    lines.extend("Coverage limitation: " + gap for gap in (gaps[:6] if host_led else gaps))
+    if host_led and len(gaps) > 6:
+        lines.append(f"Additional route notes in run diagnostics: {len(gaps) - 6}.")
     if adaptive:
         lines.append(f"Research rounds: {len(adaptive['rounds'])} · Stop: {adaptive['stop_reason']}.")
-        if adaptive["planning_status"] != "planned":
+        if adaptive["planning_status"] not in {"planned", "host_led"}:
             lines.append("Structured planning was unavailable; used a bounded query expansion.")
 
     lines.append("Pipeline completion does not certify research completeness, market representativeness or a growing trend.")

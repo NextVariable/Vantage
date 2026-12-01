@@ -70,7 +70,7 @@ The wizard detects the OS, Python, existing keys (names only), local CLIs
 (`yt-dlp`, `gh`, `digg-pp-cli`, `trustpilot-pp-cli`, `brightdata`), an
 authorized local Xiaohongshu MCP service and a GitHub CLI login. It lists the
 free sources, recommends the smallest account set, lets you skip everything,
-and stores a pasted key in the macOS Keychain (falling back to a 0600 file).
+and stores a pasted key in a private local file (0600 on POSIX). Existing macOS Keychain entries can still be read.
 Environment variables still win. It never registers an account, buys a plan,
 tops up a balance, enables auto-renewal, reads browser cookies or widens an
 existing account's scopes. See the [setup guide](docs/setup-guide.md).
@@ -93,27 +93,17 @@ Research is bounded sampling. Coverage depends on access, rate limits, language 
 
 ### 1.1 source verification
 
-As of 2026-11-25, every deduplicated upstream last30days platform has a Vantage
-connector (24/24). Seven have a direct live round-trip (YouTube, Hacker News,
-GitHub, arXiv, DEV, Techmeme, USPTO patents) and one more was verified from a
-frozen original page (Trustpilot), for 8/24. A bounded probe also re-confirmed
-Hacker News, GitHub, arXiv, DEV and Techmeme, and opened an anonymous USPTO
-search session that returned dated patent evidence.
+The November 26 verification snapshot covers 24/24 upstream connector code
+paths and 17/24 live-verified upstream platforms, with 30 deduplicated live
+sources overall in that session. Current access can vary with permissions,
+network, and the kind of evidence requested.
+[Live channel matrix](docs/source-live-2026-11-26.md)
 
-One `SCRAPECREATORS_API_KEY` can enrich nine platforms (TikTok, Instagram,
-Threads, Pinterest, LinkedIn, Reddit, YouTube, Telegram and Meta Ad Library),
-subject to that provider's plan. Without it the free routes still run:
-`yt-dlp` for YouTube and explicit public TikTok/Instagram links, public Reddit
-RSS/archive, Digg and Trustpilot CLIs when installed, and the keyless USPTO
-session. Each platform tries its free route first and records the route it
-actually used. Paid fallback is capped
-(`VANTAGE_PAID_FALLBACK_CALLS`, default 10) and can be disabled entirely with
-`VANTAGE_DISABLE_PAID_FALLBACK=1`. No credential means no paid call.
-
-The 2026-11-24 snapshot's 35 key-free direct platforms remain valid. Authorized
-APIs, CLI tools that are not installed here (Digg, Trustpilot, Bright Data) and
-currently unreachable endpoints (Reddit public RSS 404, Polymarket 413) are
-tracked separately. [Source access](docs/source-access-matrix.md) · [Verification snapshot](docs/source-live-status.json)
+The interactive Vantage Skill dispatches public host search first, preserves
+dated evidence in the ledger, and keeps a separate time window for a grounded
+answer. Commercial source requests default to zero. Only set
+`--paid-source-calls N` after explicit user authorization; failures and retries
+count against the shared limit.
 
 ## Research examples and docs
 

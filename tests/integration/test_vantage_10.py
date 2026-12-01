@@ -239,3 +239,32 @@ def test_comparison_preserves_firsthand_counterevidence_without_guessing_equival
     assert observations[0]["product"] == "Nimbus" and len(observations) == 1
     assert "Uncovered in the retained sample" in body
     assert "Connector supports" not in body
+
+
+def test_three_explicit_competitors_keep_origins_and_collapse_parser_fragments():
+    from types import SimpleNamespace
+    from sourceglint.brief.competition import collect_comparison
+
+    pages = [
+        ("https://learn.chatgpt.com/docs/changelog", "Codex CLI",
+         "The Codex CLI adds unread results to its session picker."),
+        ("https://claude.com/resources/articles/introducing-claude-ship", "Introducing Claude Ship",
+         "Developers can try Claude Ship with the new command in Claude Code."),
+        ("https://cursor.com/changelog", "Cursor release",
+         "Cursor publishes an updated app workflow."),
+        ("https://example.org/resources/codex", "Codex CLI", "A random comparison names Codex."),
+    ]
+    items = [
+        SimpleNamespace(url=url, title=title, published_at="2026-11-23", evidence_id=str(index),
+                        to_payload=lambda text=text: {"source_type": "page", "source": "host_web_search",
+                                                      "snippet": text})
+        for index, (url, title, text) in enumerate(pages)
+    ]
+    products, rows = collect_comparison(
+        "最近30天 Codex、Claude Code、Cursor 有哪些变化？",
+        {"entities": ["Codex", "Claude", "Code", "Cursor"]}, items,
+    )
+    assert products == ("Codex", "Claude Code", "Cursor")
+    assert {(row["product"], row["id"]) for row in rows} == {
+        ("Codex", "0"), ("Claude Code", "1"), ("Cursor", "2"),
+    }

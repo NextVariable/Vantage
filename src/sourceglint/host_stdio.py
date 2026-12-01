@@ -241,6 +241,7 @@ class StdioHostModel:
     input_stream: TextIO = field(default_factory=lambda: sys.stdin)
     output_stream: TextIO = field(default_factory=lambda: sys.stdout)
     model_id: str = "host-stdio:v1"
+    host_led: bool = False
 
     def complete_structured(
         self,
@@ -318,7 +319,7 @@ def prepare_stdio_terminal() -> None:
 def build_model() -> StdioHostModel:
     """Factory for ``--model sourceglint.host_stdio:build_model``."""
     prepare_stdio_terminal()
-    return StdioHostModel()
+    return StdioHostModel(host_led=True)
 
 
 _SOURCE_TYPES = ["post", "comment", "review", "page", "release"]
@@ -395,7 +396,17 @@ class StdioHostSource:
                 "type, source and searched_targets. Do not use a payload wrapper. Include only published "
                 "items whose original URL and RFC3339 publication timestamp you can substantiate. "
                 "A visible complete calendar date can be written as midnight UTC with a precision limitation. "
-                "Use literal excerpts; keep review and inference outside the evidence text."
+                "Use literal excerpts; keep review and inference outside the evidence text. "
+                "Use the original research topic and the market/languages to choose your own native search "
+                "queries. Catalog targets guide discovery within the requested platform scope; other relevant "
+                "public originals are allowed within that scope. "
+                "For product comparisons find a dated first-party change for each explicit product where possible. "
+                "For user needs, prefer dated firsthand accounts with substantive text (what the author tried, "
+                "what failed, alternatives or workarounds). Look for local-language original accounts in the "
+                "requested market. A tutorial, advertisement, headline alone or search summary is not user feedback. "
+                "Public archive timestamps are usable when the record matches the original post ID and URL; "
+                "a search-index date or a thread date substituted for a comment date is insufficient. "
+                "Return a small diverse set of your strongest verified original excerpts before the deadline."
             ),
             "coverage_response_fields": {
                 "searched_targets": "array of {name, status: success|no_results|unavailable}",

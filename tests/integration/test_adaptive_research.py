@@ -751,3 +751,54 @@ def test_requested_recommendation_failure_reports_partial_without_losing_facts()
     assert result.stage_statuses["recommendations"] == "degraded"
     assert result.diagnostics["synthesis"]["stages"]["recommendations"]["calls"] == 1
     assert "What We Know" in result.brief_markdown
+
+
+def test_vantage_host_starts_with_search_and_keeps_native_routes_after_timeout():
+    from sourceglint.host_stdio import StdioHostModel
+    from sourceglint.pipeline.adapters import AdapterTimeout
+
+    calls = []
+
+    class UnavailableHost(StdioHostModel):
+        def complete_structured(self, *, task, **kwargs):
+            return ModelResponse(task=task, status=ModelStatus.UNAVAILABLE)
+
+    model = UnavailableHost(io.StringIO(), io.StringIO(), host_led=True)
+
+    class Adapter:
+        def __init__(self, name):
+            self.name = name
+
+        def retrieve(self, plan, request):
+            calls.append((self.name, request["remaining_seconds"]))
+            if self.name == "host_web_search":
+                raise AdapterTimeout(self.name, "bounded host test")
+            return [observation()]
+
+    result = run_sourceglint(
+        "Recent AI product feedback", model=model, adaptive=True, as_of=AS_OF,
+        sources=[source("hacker_news"), {**source("host_web_search"), "type": "web"}],
+        adapter_factory=lambda name, plan: Adapter(name),
+    )
+    assert [name for name, _ in calls] == ["host_web_search", "hacker_news"]
+    assert 0 < calls[0][1] <= 50
+    assert 0 < calls[1][1] <= 8
+    assert result.diagnostics["coverage"]["adaptive_research"]["planning_model_calls"] == 0
+    assert result.diagnostics["paid_source_attempts"]["used"] == 0
+
+
+def test_demand_synthesis_prioritizes_actual_body_and_preserves_other_ledger_rows():
+    from types import SimpleNamespace
+    from sourceglint.application.orchestrator import _interactive_evidence
+
+    def row(eid, title, body, kind):
+        return SimpleNamespace(evidence_id=eid, title=title, snippet=body,
+                               source_type=kind, url=f"https://www.reddit.com/r/topic/{eid}",
+                               to_payload=lambda: {"title": title, "content": body})
+
+    title = "An article headline with no source body for analysis"
+    ledger = [row("title", title, title, "post"), row(
+        "voice", "What failed", "I tried the app twice before returning to my previous editing flow.", "post",
+    ), row("tutorial", "How to use the tool", "The vendor's tutorial describes the product's new process.", "page")]
+    assert _interactive_evidence(ledger, frozenset({"title"}), demand=True) == ["voice", "tutorial"]
+    assert len(ledger) == 3
