@@ -237,13 +237,15 @@ def _build_model_payload(
         passage = {
             "evidence_id": eid,
             "excerpt": select_excerpt(body, context.topic or str(item.get("query") or item.get("title") or ""), limit),
-            "published_at": item.get("published_at"),
             "source_type": item.get("source_type"),
             "publisher": "vendor" if is_vendor_material(item) else "unclassified",
         }
         if answer_first:
             passage["signal_ids"] = signal_ids_by_evidence[eid]
             passage["title"] = str(item.get("title") or "")[:160]
+            passage["window"] = item.get("window")
+        else:
+            passage["published_at"] = item.get("published_at")
         evidence.append(passage)
     if answer_first:
         return {"question": context.topic, "mode": context.mode, "evidence": evidence}
@@ -314,7 +316,8 @@ def synthesize_facts(
             "For each finding choose a single evidence row first and copy its evidence_id and signal_ids. "
             "Repeat the full statement in claims[0].claim and quote at least 20 contiguous characters from "
             "that same row, including the subject and any limiting context. Never join passages or swap IDs. "
-            "If a complete quote cannot support the claim, narrow or omit it. Keep publication dates in citations. "
+            "If a complete quote cannot support the claim, narrow or omit it. Do not add dates or version numbers "
+            "from titles or metadata. Publication dates are displayed automatically by the report. "
             "Compare explicitly named products separately. For user research prioritize firsthand usage, friction, "
             "workarounds, alternatives and costs. Attribute experiences and vendor statements; distinguish attempted "
             "actions from proposals. Omit recommendations, prevalence, unproven causal claims and unsupported gaps."

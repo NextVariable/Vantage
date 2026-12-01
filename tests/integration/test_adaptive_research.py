@@ -804,9 +804,10 @@ def test_demand_synthesis_prioritizes_actual_body_and_preserves_other_ledger_row
     assert len(ledger) == 3
 
 
-def test_comparison_reserves_native_attempts_for_each_named_product_after_host_timeout():
+def test_comparison_reserves_native_attempts_for_each_named_product_after_host_timeout(monkeypatch):
     from sourceglint.host_stdio import StdioHostModel
     from sourceglint.pipeline.adapters import AdapterTimeout
+    from sourceglint.pipeline import orchestrator as retrieval
 
     calls = []
 
@@ -816,6 +817,9 @@ def test_comparison_reserves_native_attempts_for_each_named_product_after_host_t
 
         def retrieve(self, plan, request):
             calls.append((self.name, request))
+            if self.name == "host_web_search":
+                clock = retrieval.remaining_time
+                monkeypatch.setattr(retrieval, "remaining_time", lambda: min(clock() or 0, 7))
             raise AdapterTimeout(self.name, "fixed timeout")
 
     run_sourceglint(

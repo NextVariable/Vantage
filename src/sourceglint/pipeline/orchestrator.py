@@ -440,6 +440,7 @@ class ResearchPipeline:
         products = tuple(plan.get("research_objects") or ()) if interactive and plan.get("mode") == "competitor" else ()
         if len(products) < 2:
             products = ()
+        minimum_request_seconds = 1.0 if interactive else MIN_REQUEST_SECONDS
 
         # Group retrieval plans by source so each adapter call is one request
         # (the cache key includes the query, so a per-(source,query) request
@@ -449,7 +450,7 @@ class ResearchPipeline:
             by_source.setdefault(r.source, []).append(r)
 
         for source_name in (by_source if adaptive else sorted(by_source)):
-            if adaptive and not _time_available():
+            if adaptive and not _time_available(minimum_request_seconds):
                 break
             rep = SourceStatusReport(source=source_name)
             try:
@@ -470,7 +471,7 @@ class ResearchPipeline:
                 continue
             adapter_results: list[RawSourceResult] = []
             for r in by_source[source_name]:
-                if adaptive and not _time_available():
+                if adaptive and not _time_available(minimum_request_seconds):
                     rep.status = SourceStatus.PARTIAL if adapter_results else SourceStatus.TIMEOUT
                     rep.append_warning("research deadline too close to start another query")
                     break
