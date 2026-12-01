@@ -649,6 +649,7 @@ def _brief_input(
     discovery_only: bool = False,
     delivery_level: str = "",
 ) -> BriefInput:
+    comparison = (getattr(coverage, "adaptive_research", None) or {}).get("competition_comparison") or {}
     return BriefInput(
         context=BriefContext(
             query=parsed.query,
@@ -659,7 +660,7 @@ def _brief_input(
             time_window=parsed.time_window_text,
             as_of=as_of.date().isoformat() if as_of.tzinfo is not None
             else as_of.isoformat(),
-            entities=tuple(parsed.entities),
+            entities=tuple(comparison.get("products") or parsed.entities),
             decision_context=parsed.decision_context,
             discovery_only=discovery_only,
             delivery_level=delivery_level,

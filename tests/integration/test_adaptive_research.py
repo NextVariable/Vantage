@@ -781,8 +781,8 @@ def test_vantage_host_starts_with_search_and_keeps_native_routes_after_timeout()
         adapter_factory=lambda name, plan: Adapter(name),
     )
     assert [name for name, _ in calls] == ["host_web_search", "hacker_news"]
-    assert 0 < calls[0][1] <= 50
-    assert 0 < calls[1][1] <= 8
+    assert 0 < calls[0][1] <= 62
+    assert 0 < calls[1][1] <= 6
     assert result.diagnostics["coverage"]["adaptive_research"]["planning_model_calls"] == 0
     assert result.diagnostics["paid_source_attempts"]["used"] == 0
 

@@ -140,3 +140,33 @@ def test_live_source_frame_contract_disallows_model_payload_wrapper():
     assert not validator.is_valid(nested)
     del correct["results"][0]["source_native_id"]
     assert not validator.is_valid(correct)
+
+
+def test_public_reddit_date_recovery_checks_original_body_identity_and_scope():
+    from types import SimpleNamespace
+    from sourceglint.connectors._deep import date_reddit_threads
+
+    body = "I lost hours rerunning the same clip when the model changed the props."
+    row = {
+        "id": "abc123", "permalink": "/r/aivideo/comments/abc123/example/",
+        "created_utc": 1794820800, "title": "Video editing experience",
+        "author": "public_author", "selftext": body,
+    }
+    seen = []
+
+    class Client:
+        def request(self, url, **kwargs):
+            seen.append(url)
+            return SimpleNamespace(json=lambda: {"data": [row]})
+
+    url = "https://www.reddit.com/r/aivideo/comments/abc123/example/"
+    records = date_reddit_threads(Client(), [
+        {"url": url, "text": body},
+        {"url": "https://example.org/r/aivideo/comments/nope", "text": body},
+    ], {}, {})
+    assert [x.source_native_id for x in records] == ["t3_abc123"]
+    assert records[0].text == body and records[0].published_at
+    assert seen == ["https://arctic-shift.photon-reddit.com/api/posts/ids?ids=abc123"]
+    assert not date_reddit_threads(Client(), [
+        {"url": url, "text": "I loved an entirely different product in my editing flow."},
+    ], {}, {})

@@ -559,7 +559,7 @@ class AdaptiveResearch:
             if self.plan.get("mode") == "voc" and self.plan.get("market") == "jp":
                 native.sort(key=lambda route: route.source not in {"note", "qiita", "zenn"})
             for route in native:
-                if len(initial) >= 4:
+                if len(initial) >= 3:
                     break
                 if not self.source_counts[route.source] and self._claim(route):
                     initial.append(route)

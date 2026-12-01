@@ -167,7 +167,9 @@ source_response for the named source, obeying its response_schema. Echo the
 exact request_id at the top level of every reply. Source
 responses have results (or error) and searched_targets at the top level;
 only model_response has a payload wrapper. Read docs embedded in the frame
-for original links, dates and literal evidence excerpts. Report source access failures. For each
+for original links, dates and literal evidence excerpts. Report source access failures.
+Return a small, useful first batch promptly. Stop searching as soon as you can
+send that batch, and keep time to write the reply before the frame deadline. For each
 source request, search or fetch public web data with available tools only.
 Do not use authenticated data, install packages, or contact anyone.
 Across the case, make at most {web_budget} host web searches and fetches in
@@ -278,6 +280,9 @@ def run_case(case, args, state):
                   "SOURCEGLINT_HOST_USAGE": str(usage_log),
                   "SOURCEGLINT_RUN_ID": case["id"],
                   "SOURCEGLINT_HOST_COST_LEDGER": str(args.cost_ledger)}
+    if not args.native_sources and "host_stdio" in args.host_adapter and not args.baseline_compat:
+        # This runner requires request IDs in every host response.
+        engine_env["SOURCEGLINT_HOST_PROTOCOL"] = "v2"
     # Bypass neither permissions nor sandbox. The parent launch environment
     # supplies permitted transport; the child host is restricted to the run folder.
     with (target / "engine.stderr").open("wb") as err:

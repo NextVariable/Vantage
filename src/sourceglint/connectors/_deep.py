@@ -362,6 +362,53 @@ def issue_results(client, query, plan, request, headers, limitations, limit=20):
     return out
 
 
+_REDDIT_THREAD = re.compile(r"^/r/[A-Za-z0-9_]+/comments/([a-z0-9]+)(?:/[^/]+)?/?$", re.I)
+
+
+def date_reddit_threads(client, candidates, plan, request):
+    """Confirm archived dates for public excerpts already seen by the host."""
+    candidates_by_id = {}
+    for candidate in candidates[:6]:
+        url = urlparse(candidate["url"])
+        match = _REDDIT_THREAD.fullmatch(url.path)
+        if (url.scheme == "https" and url.netloc in {"www.reddit.com", "old.reddit.com", "reddit.com"}
+                and match and 35 <= len(candidate["text"]) <= 600):
+            candidates_by_id.setdefault(match[1].lower(), candidate["text"])
+    if not candidates_by_id:
+        return []
+    payload = client.request(
+        ARCHIVE + "/posts/ids?" + urlencode({"ids": ",".join(candidates_by_id)}),
+        timeout=5, max_bytes=512_000,
+    ).json()
+    out = []
+    bounds = search_bounds(plan, request)
+    language = str(request.get("query_language") or "en")
+    for row in payload.get("data") or []:
+        if not isinstance(row, Mapping):
+            continue
+        pid = str(row.get("id") or "").removeprefix("t3_")
+        excerpt = candidates_by_id.get(pid)
+        path = str(row.get("permalink") or "")
+        match = _REDDIT_THREAD.fullmatch(path)
+        date = epoch(row.get("created_utc"))
+        body = str(row.get("selftext") or "")
+        title = str(row.get("title") or "")
+        author = str(row.get("author") or "")
+        if (not excerpt or not match or match[1].lower() != pid or not title
+                or not author or author in {"[deleted]", "[removed]"}
+                or not in_window(date, bounds)
+                or " ".join(excerpt.split()) not in " ".join(body.split())):
+            continue
+        out.append(RawSourceResult(
+            source="reddit", source_type="post", source_native_id="t3_" + pid,
+            url="https://www.reddit.com" + path, title=title, text=excerpt, author=author,
+            published_at=date, language=language, query_language=language,
+            market=str(request.get("market") or "global"), query=str(request.get("query") or ""),
+            raw_metadata={"route": "host_public_archive_date", "archive_observation_not_live_reddit": True},
+        ))
+    return out
+
+
 def reddit_archive(client, query, plan, request, parents, limitations, limit=20):
     # Optional enrichment has multiple bounded lanes; repeated retries per lane
     # would multiply latency and load without improving an unavailable archive.

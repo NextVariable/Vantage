@@ -487,7 +487,7 @@ class ResearchPipeline:
                 if adaptive:
                     request["host_target_budget"] = 3
                 try:
-                    route_deadline = monotonic() + (50 if source_name == "host_web_search" else 8) if interactive else None
+                    route_deadline = monotonic() + (62 if source_name == "host_web_search" else 6) if interactive else None
                     with deadline_scope(route_deadline):
                         if adaptive:
                             request["remaining_seconds"] = remaining_time()

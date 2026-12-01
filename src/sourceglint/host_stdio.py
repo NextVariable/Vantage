@@ -327,6 +327,13 @@ _TARGET_STATUSES = ["success", "no_results", "unavailable"]
 
 
 def _source_response_schema(name: str) -> dict:
+    reddit_candidates = {
+        "reddit_date_candidates": {
+            "type": "array", "maxItems": 6,
+            "items": {"type": "object", "additionalProperties": False, "required": ["url", "text"],
+                      "properties": {"url": {"type": "string"}, "text": {"type": "string", "maxLength": 600}}},
+        },
+    } if name == "host_web_search" else {}
     return {
         "type": "object",
         "required": ["type", "source", "searched_targets"],
@@ -354,6 +361,7 @@ def _source_response_schema(name: str) -> dict:
                 "type": "object", "required": ["name", "status"],
                 "properties": {"name": {"type": "string", "minLength": 1}, "status": {"enum": _TARGET_STATUSES}},
             }},
+            **reddit_candidates,
             "limitations": {"type": "array", "items": {"type": "string"}},
             "unanswered_parts": {"type": "array", "items": {"type": "string"}},
         },
@@ -406,6 +414,10 @@ class StdioHostSource:
                 "requested market. A tutorial, advertisement, headline alone or search summary is not user feedback. "
                 "Public archive timestamps are usable when the record matches the original post ID and URL; "
                 "a search-index date or a thread date substituted for a comment date is insufficient. "
+                "If a public Reddit original post shows a useful verbatim body excerpt but the date cannot "
+                "be confirmed, list its original thread URL and excerpt in reddit_date_candidates. "
+                "The engine will check its public archive date and the exact excerpt; do not list comments, "
+                "removed posts, guessed URLs, or results that were never opened. "
                 "Return a small diverse set of your strongest verified original excerpts before the deadline."
             ),
             "coverage_response_fields": {
@@ -508,4 +520,21 @@ class StdioHostSource:
                 ))
             except KeyError as exc:
                 raise AdapterInvalidResponse(self.name, f"missing result field: {exc}") from exc
+        candidates = response.get("reddit_date_candidates", [])
+        scope = plan.get("platform_scope")
+        excluded = scope.get("exclude_platforms", ()) if isinstance(scope, Mapping) else ()
+        if self.name == "host_web_search" and candidates and "reddit" not in {str(x).casefold() for x in excluded}:
+            candidate_schema = message["response_schema"]["properties"]["reddit_date_candidates"]
+            if not jsonschema.Draft202012Validator(candidate_schema).is_valid(candidates):
+                self.limitations.append("Rejected malformed Reddit date candidates.")
+            else:
+                from .connectors._deep import date_reddit_threads
+                from .connectors._http import HttpError, StdlibHttpClient
+
+                try:
+                    dated = date_reddit_threads(StdlibHttpClient(max_attempts=1), candidates, plan, request)
+                    out.extend(dated)
+                    self.limitations.append(f"Matched public Reddit archive dates and text for {len(dated)} thread(s).")
+                except (HttpError, TimeoutError, ValueError, AttributeError, TypeError):
+                    self.limitations.append("Public Reddit archive date verification did not complete.")
         return out
